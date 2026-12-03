@@ -1,0 +1,48 @@
+name: Rust and Slint CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Clippy, tests and Linux build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install Slint's Linux build prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libfontconfig1-dev libudev-dev libxkbcommon-dev
+      - name: Install Rust and Clippy
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy
+          cargo +stable --version
+          rustc +stable --version
+      - name: Lint locked workspace
+        run: cargo +stable clippy --locked --workspace --all-targets
+      - name: Test locked workspace
+        run: cargo +stable test --locked --workspace
+      - name: Build and verify the actual executable
+        run: |
+          cargo +stable build --locked --workspace
+          target/debug/greg-repo-manager --version
+          target/debug/greg-repo-manager --help
+      - name: Ensure the lockfile was not changed
+        run: git diff --exit-code -- Cargo.lock
